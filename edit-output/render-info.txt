@@ -1,31 +1,15 @@
-output=before-after-rhythm.mp4
+output=before-after-slow.mp4
 before=-2366636756565663964.MP4 7.70s
 after=2681552035757013609.MP4 6.40s
-cuts=25 total_frames=391 total=13.03s rhythm=120bpm (15 frames/beat)
+total=15.40s format=slow
+cuts: 7 segments with 0.7 s dissolves, no flashes
 music: audio track of Eeee.MP4, trimmed, normalised, faded
+overlay: neon botox-zone bracket over the forehead (drawbox)
 
-shot 01 B start=0.80s frames=20 zoom=in->1.22 caption=ДО
-shot 02 A start=0.40s frames=25 zoom=out->1.30 caption=ПОСЛЕ
-shot 03 B start=2.40s frames=12 zoom=in->1.20 caption=МОРЩИНЫ
-shot 04 A start=1.80s frames=12 zoom=out->1.22 caption=ГЛАДКО
-shot 05 B start=4.40s frames=12 zoom=in->1.26 caption=-
-shot 06 A start=3.20s frames=12 zoom=out->1.28 caption=-
-shot 07 B start=5.60s frames=12 zoom=in->1.24 caption=ДО
-shot 08 A start=1.00s frames=12 zoom=out->1.26 caption=ПОСЛЕ
-shot 09 B start=3.20s frames=10 zoom=in->1.22 caption=-
-shot 10 A start=4.40s frames=10 zoom=out->1.24 caption=-
-shot 11 B start=6.40s frames=10 zoom=in->1.28 caption=ЛОБ
-shot 12 A start=0.20s frames=10 zoom=out->1.30 caption=-
-shot 13 B start=1.40s frames=8 zoom=in->1.16 caption=-
-shot 14 A start=5.20s frames=8 zoom=out->1.18 caption=-
-shot 15 B start=2.00s frames=8 zoom=in->1.24 caption=-
-shot 16 A start=2.60s frames=8 zoom=out->1.26 caption=-
-shot 17 B start=6.90s frames=8 zoom=in->1.30 caption=ДО
-shot 18 A start=0.80s frames=8 zoom=out->1.32 caption=-
-shot 19 B start=4.00s frames=8 zoom=in->1.20 caption=-
-shot 20 A start=3.60s frames=8 zoom=out->1.24 caption=ПОСЛЕ
-shot 21 A start=3.00s frames=30 zoom=in->1.14 caption=БЕЗ МОРЩИН
-shot 22 B start=1.00s frames=20 zoom=out->1.20 caption=ДО
-shot 23 A start=0.10s frames=40 zoom=out->1.16 caption=ПОСЛЕ
-shot 24 A start=5.20s frames=20 zoom=in->1.10 caption=РЕЗУЛЬТАТ
-shot 25 split start=B 2.00s A 2.40s frames=60 caption=ДО/ПОСЛЕ
+segment 1 B start=0.60s 2.6s caption=ДО label=ЗОНА БОТОКСА
+segment 2 A start=0.40s 2.6s caption=ПОСЛЕ label=ЗОНА БОТОКСА
+segment 3 B start=2.00s 3.4s caption=МОРЩИНЫ label=-
+segment 4 A start=1.60s 2.8s caption=ГЛАДКО label=-
+segment 5 B start=4.40s 3.0s caption=ДО label=-
+segment 6 A start=3.40s 2.8s caption=ПОСЛЕ label=-
+segment 7 split B 2.40s A 2.00s 2.4s caption=ДО/ПОСЛЕ
