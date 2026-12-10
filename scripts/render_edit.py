@@ -186,7 +186,7 @@ def timeline(font: str, dissolves: bool) -> str:
             + segment(tag, start, seconds, text, label, font, index)
         )
 
-    b_start, a_start, split_seconds = SPLIT
+    b_start, a_start, split_seconds = SPLIT[1], SPLIT[3], SPLIT[4]
     half = H // 2
     graph += (
         f"[{next(before)}]trim=start={b_start:.3f}:duration="
