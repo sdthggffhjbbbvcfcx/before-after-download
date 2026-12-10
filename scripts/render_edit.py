@@ -125,7 +125,7 @@ def caption(text: str, label: str, font: str) -> str:
     return out
 
 
-def bracket() -> str:
+def bracket(dy: int = 0) -> str:
     """Neon bracket over the forehead: soft wide pass, then crisp core."""
     lines = []
     left, top, right, bottom, arm = 84, 170, 636, 492, 78
@@ -134,14 +134,14 @@ def bracket() -> str:
                        (right - arm, top, arm, 0), (right, top, 0, arm),
                        (left, bottom, arm, 0), (left, bottom - arm, 0, arm),
                        (right - arm, bottom, arm, 0), (right, bottom - arm, 0, arm)):
-        lines.append((x, y, w, h))
+        lines.append((x, y + dy, w, h))
     # crosshair over the middle of the forehead
-    cx, cy = (left + right) // 2, top + 62
+    cx, cy = (left + right) // 2, top + 62 + dy
     lines.append((cx - 30, cy, 60, 0))
     lines.append((cx, cy - 30, 0, 60))
     # inward ticks at the wrinkle line
-    lines.append((cx - 168, 312, 30, 0))
-    lines.append((cx + 138, 312, 30, 0))
+    lines.append((cx - 168, 312 + dy, 30, 0))
+    lines.append((cx + 138, 312 + dy, 30, 0))
 
     out = ""
     for x, y, w, h in lines:
@@ -159,7 +159,7 @@ def segment(tag: str, start: float, seconds: float, text: str,
         f"trim=start={start:.3f}:duration={length:.3f},setpts=PTS-STARTPTS,"
         f"settb=AVTB,"
         f"{caption(text, label, font)}"
-        f"{bracket()}"
+        f"{bracket(34 if tag == 'A' else 0)}"
         f"format=yuv420p[s{index}];"
     )
 
