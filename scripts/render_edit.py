@@ -189,51 +189,28 @@ def text_filters(text: str, label: str | None, font: str) -> str:
     return out
 
 
-def render_shot(src: Path, start: float, spec: dict, font: str, overlay: Path,
+def render_shot(src: Path, start: float, spec: dict, font: str,
                 out_path: Path, tmp: Path) -> None:
     frames = spec["frames"]
     length = frames / FPS
-    if spec["move"] == "pan":
-        base = (
-            f"trim=start={start:.3f}:duration={length + 0.2:.3f},"
-            f"setpts=PTS-STARTPTS,"
-            f"crop=w='iw/{spec['zoom']:.2f}':h='ih/{spec['zoom']:.2f}'"
-            f":x='(iw-ow)/2'"
-            f":y='(ih-oh)*(0.50-0.42*min(t/{length * 0.85:.3f},1))',"
-            f"scale={W}:{H}:flags=lanczos,"
-        )
-    else:
-        base = (
-            f"trim=start={start:.3f}:duration={length + 0.2:.3f},"
-            f"setpts=PTS-STARTPTS,"
-            f"zoompan=z='{zoom_expr(spec['z0'], spec['z1'], frames)}'"
-            f":x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
-            f":d=1:s={W}x{H}:fps={FPS},"
-        )
-
-    graph = f"[0:v]{(base + grade(spec['tag'])).rstrip(',')}[base];"
-    if spec["overlay"]:
-        graph += ("[1:v]format=rgba,fade=t=in:st=0:d=0.6:alpha=1[ov];"
-                  "[base][ov]overlay=0:0:format=auto[over];")
-        tail = "[over]"
-    else:
-        tail = "[base]"
-
-    graph += tail + text_filters(spec["caption"], spec.get("label"), font)
-    graph += "format=yuv420p"
-
+    chain = (
+        f"trim=start={start:.3f}:duration={length + 0.2:.3f},"
+        f"setpts=PTS-STARTPTS,"
+        f"zoompan=z='{zoom_expr(spec['z0'], spec['z1'], frames)}'"
+        f":x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
+        f":d=1:s={W}x{H}:fps={FPS},"
+        f"{grade(spec['tag'])}"
+        f"{text_filters(spec['caption'], spec.get('label'), font)}"
+        f"format=yuv420p"
+    ).rstrip(",")
     graph_file = tmp / f"{out_path.stem}.filter"
-    graph_file.write_text(graph, encoding="utf-8")
-
-    cmd = ["ffmpeg", "-y", "-v", "error",
-           "-ss", f"{start:.3f}", "-t", f"{length + 0.3:.3f}", "-i", src]
-    if spec["overlay"]:
-        cmd += ["-loop", "1", "-framerate", FPS, "-i", overlay]
-    cmd += ["-filter_complex_script", graph_file, "-an",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
-            "-pix_fmt", "yuv420p", "-r", FPS,
-            "-frames:v", frames, out_path]
-    run(cmd)
+    graph_file.write_text(f"[0:v]{chain}", encoding="utf-8")
+    run(["ffmpeg", "-y", "-v", "error",
+         "-ss", f"{start:.3f}", "-t", f"{length + 0.3:.3f}", "-i", src,
+         "-filter_complex_script", graph_file, "-an",
+         "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+         "-pix_fmt", "yuv420p", "-r", FPS,
+         "-frames:v", frames, out_path])
 
 
 def render_split(b_start: float, a_start: float, frames: int, font: str,
@@ -263,6 +240,47 @@ def render_split(b_start: float, a_start: float, frames: int, font: str,
          "-filter_complex_script", graph_file, "-an",
          "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
          "-pix_fmt", "yuv420p", "-r", FPS, "-frames:v", frames, out_path])
+
+
+def render_timeline(shot_files: list[Path], overlay: Path | None, total: float,
+                    tmp: Path, out_path: Path) -> None:
+    lengths = [s["frames"] / FPS for s in SHOTS] + [SPLIT["frames"] / FPS]
+    offsets, elapsed = [], 0.0
+    for length in lengths[:-1]:
+        elapsed += length - DISSOLVE
+        offsets.append(elapsed)
+
+    graph = [f"[{i}:v]fps={FPS},settb=AVTB,setsar=1,format=yuv420p[v{i}];"
+             for i in range(len(shot_files))]
+    previous = "v0"
+    for index, offset in enumerate(offsets, 1):
+        graph.append(f"[{previous}][v{index}]xfade=transition=fade:"
+                     f"duration={DISSOLVE}:offset={offset:.3f}[x{index}];")
+        previous = f"x{index}"
+
+    cmd = ["ffmpeg", "-y", "-v", "error"]
+    for shot in shot_files:
+        cmd += ["-i", shot]
+
+    if overlay is not None:
+        limit = max(total - 2.7, 0.0)
+        graph.append(
+            f"[{len(shot_files)}:v]loop=loop=-1:size=1:start=0,format=rgba,"
+            f"fade=t=in:st=0:d=0.8:alpha=1[ov];"
+            f"[{previous}][ov]overlay=0:0:enable='lt(t,{limit:.3f})'"
+            f":format=auto,format=yuv420p[v]"
+        )
+        cmd += ["-f", "lavfi", "-i", f"movie={overlay}"]
+    else:
+        graph.append(f"[{previous}]format=yuv420p[v]")
+
+    graph_file = tmp / "timeline.filter"
+    graph_file.write_text("".join(graph), encoding="utf-8")
+    cmd += ["-filter_complex_script", graph_file, "-map", "[v]", "-an",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+            "-pix_fmt", "yuv420p", "-r", FPS,
+            "-t", f"{total:.3f}", "-movflags", "+faststart", out_path]
+    run(cmd)
 
 
 def build_music(total: float, tmp: Path) -> tuple[Path, str]:
@@ -309,12 +327,12 @@ def main() -> int:
         src_dur = b_dur if spec["tag"] == "B" else a_dur
         start = min(spec["start"], max(src_dur - length - 0.15, 0.0))
         out = tmp / f"shot_{index:02d}.mp4"
-        render_shot(src, start, spec, font, overlay, out, tmp)
+        render_shot(src, start, spec, font, out, tmp)
         shot_files.append(out)
         lines.append(
             f"shot {index:02d} {spec['tag']} start={start:.2f}s "
-            f"frames={spec['frames']} {spec['move']} "
-            f"caption={spec['caption']} overlay={spec['overlay']}"
+            f"frames={spec['frames']} zoom={spec['z0']:.2f}->{spec['z1']:.2f} "
+            f"caption={spec['caption']}"
         )
 
     split = tmp / f"shot_{len(SHOTS) + 1:02d}.mp4"
@@ -326,46 +344,17 @@ def main() -> int:
         f"A {SPLIT['a_start']:.2f}s frames={SPLIT['frames']} caption=ДО/ПОСЛЕ"
     )
 
-    lengths = [s["frames"] / FPS for s in SHOTS] + [SPLIT["frames"] / FPS]
-    offsets = []
-    elapsed = 0.0
-    for length in lengths[:-1]:
-        elapsed += length - DISSOLVE
-        offsets.append(elapsed)
-    total = sum(lengths) - DISSOLVE * (len(lengths) - 1)
-
-    graph = []
-    for index in range(len(shot_files)):
-        graph.append(f"[{index}:v]fps={FPS},settb=AVTB,format=yuv420p[v{index}];")
-    previous = "v0"
-    for index, offset in enumerate(offsets, 1):
-        out = f"x{index}"
-        graph.append(
-            f"[{previous}][v{index}]xfade=transition=fade:"
-            f"duration={DISSOLVE}:offset={offset:.3f}[{out}];"
-        )
-        previous = out
-    overlay_index = len(shot_files)
-    overlay_limit = max(total - 2.7, 0.0)
-    graph.append(
-        f"[{overlay_index}:v]format=rgba,fade=t=in:st=0:d=0.8:alpha=1[ov];"
-        f"[{previous}][ov]overlay=0:0:enable='lt(t,{overlay_limit:.3f})'"
-        f":format=auto,format=yuv420p[v]"
-    )
-    graph_file = tmp / "timeline.filter"
-    graph_file.write_text("".join(graph), encoding="utf-8")
+    total = sum(s["frames"] / FPS for s in SHOTS) + SPLIT["frames"] / FPS
+    total -= DISSOLVE * len(SHOTS)
 
     silent = tmp / "silent.mp4"
-    cmd = ["ffmpeg", "-y", "-v", "error"]
-    for shot in shot_files:
-        cmd += ["-i", shot]
-    cmd += ["-loop", "1", "-framerate", FPS, "-i", overlay,
-            "-filter_complex_script", graph_file,
-            "-map", "[v]", "-an",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
-            "-pix_fmt", "yuv420p", "-r", FPS,
-            "-t", f"{total:.3f}", "-movflags", "+faststart", silent]
-    run(cmd)
+    overlay_note = "overlay: neon botox-zone bracket over the forehead"
+    try:
+        render_timeline(shot_files, overlay, total, tmp, silent)
+    except subprocess.CalledProcessError:
+        print("Overlay input failed, rendering without it", flush=True)
+        render_timeline(shot_files, None, total, tmp, silent)
+        overlay_note = "overlay: skipped, the PNG could not be read as video"
 
     music, music_note = build_music(total, tmp)
     run(["ffmpeg", "-y", "-v", "error", "-i", silent, "-i", music,
@@ -380,7 +369,7 @@ def main() -> int:
         f"shots={len(shot_files)} dissolve={DISSOLVE}s total={total:.2f}s "
         f"format=slow",
         music_note,
-        "overlay: neon botox-zone bracket over the forehead (glow + crisp core)",
+        overlay_note,
         "",
         *lines,
         "",
@@ -391,8 +380,8 @@ def main() -> int:
     check_times = {
         "01_zone_before": 1.20,
         "02_zone_after": 3.20,
-        "03_pan_before": 5.60,
-        "04_pan_after": 8.20,
+        "03_wrinkles": 5.60,
+        "04_smooth": 8.20,
         "05_before": 10.40,
         "06_after": 12.60,
         "07_split": max(total - 0.6, 0.0),
