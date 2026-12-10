@@ -4,14 +4,17 @@
 Client feedback on the fast cut: "Очень много кадров, рябит будто в глазах"
 (too many shots, it flickers in the eyes). So this version is calm:
 
-- only 7 long shots (2.4 to 3.4 s each), soft 0.7 s dissolves, no flashes,
+- 7 long segments (2.4 to 3.4 s) joined by soft 0.7 s dissolves, no flashes,
   no whip cuts, no fading from white;
-- slow zooms (about 6 %) and two slow pans up the forehead, so the eye can
-  rest on the wrinkle area and then on the smooth forehead;
-- a neon "botox zone" bracket drawn over the forehead (Pillow: blurred glow
-  under a crisp core) that gently fades in, so the attention goes where the
-  botox was done;
-- a quiet music bed taken from the sample clip's audio track.
+- one very slow zoom over the whole before clip and one over the whole after
+  clip, so the framing breathes instead of jumping;
+- a neon "botox zone" bracket (yellow lines drawn with drawbox, a soft wide
+  pass under a crisp thin one) over the forehead of every segment but the
+  split-screen closer, so the attention goes where the botox was done;
+- quiet Russian captions and a calm music bed from the sample clip's audio.
+
+Everything happens in one ffmpeg pass with two inputs, which keeps the run
+fast and the cut grid exact.
 
 Sources:
 - BEFORE: -2366636756565663964.MP4  (7.7 s, 720x1280, 30 fps)
@@ -26,8 +29,6 @@ import sys
 import tempfile
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFilter
-
 ROOT = Path(__file__).resolve().parent.parent
 BEFORE = ROOT / "-2366636756565663964.MP4"
 AFTER = ROOT / "2681552035757013609.MP4"
@@ -39,23 +40,16 @@ OUTPUT = OUT_DIR / "before-after-slow.mp4"
 W, H, FPS = 720, 1280, 30
 DISSOLVE = 0.7
 
-# tag, start s, frames, move, zoom (pan) or z0/z1 (zoom), overlay, caption
-SHOTS = [
-    dict(tag="B", start=0.60, frames=78, move="zoom", z0=1.00, z1=1.06,
-         overlay=False, caption="ДО", label="ЗОНА БОТОКСА"),
-    dict(tag="A", start=0.40, frames=78, move="zoom", z0=1.06, z1=1.00,
-         overlay=False, caption="ПОСЛЕ"),
-    dict(tag="B", start=2.00, frames=102, move="zoom", z0=1.12, z1=1.00,
-         overlay=False, caption="МОРЩИНЫ"),
-    dict(tag="A", start=1.60, frames=84, move="zoom", z0=1.00, z1=1.12,
-         overlay=False, caption="ГЛАДКО"),
-    dict(tag="B", start=4.40, frames=90, move="zoom", z0=1.06, z1=1.00,
-         overlay=False, caption="ДО"),
-    dict(tag="A", start=3.40, frames=84, move="zoom", z0=1.00, z1=1.06,
-         overlay=False, caption="ПОСЛЕ"),
+# source, start s, seconds, caption, small label
+SEGMENTS = [
+    ("B", 0.60, 2.6, "ДО", "ЗОНА БОТОКСА"),
+    ("A", 0.40, 2.6, "ПОСЛЕ", "ЗОНА БОТОКСА"),
+    ("B", 2.00, 3.4, "МОРЩИНЫ", ""),
+    ("A", 1.60, 2.8, "ГЛАДКО", ""),
+    ("B", 4.40, 3.0, "ДО", ""),
+    ("A", 3.40, 2.8, "ПОСЛЕ", ""),
 ]
-
-SPLIT = dict(b_start=2.40, a_start=2.00, frames=72)
+SPLIT = ("B", 2.40, "A", 2.00, 2.4)
 
 
 def run(cmd) -> None:
@@ -67,7 +61,7 @@ def run(cmd) -> None:
 def probe(path: Path) -> dict:
     out = subprocess.run(
         ["ffprobe", "-v", "error",
-         "-show_entries", "stream=codec_type,width,height",
+         "-show_entries", "stream=codec_type",
          "-show_entries", "format=duration",
          "-of", "json", str(path)],
         capture_output=True, text=True, check=True,
@@ -91,70 +85,14 @@ def find_font() -> str:
         if Path(candidate).exists():
             return candidate
     try:
-        out = subprocess.run(
-            ["fc-match", "-f", "%{file}", "DejaVu Sans"],
-            capture_output=True, text=True, check=True,
-        )
+        out = subprocess.run(["fc-match", "-f", "%{file}", "DejaVu Sans"],
+                             capture_output=True, text=True, check=True)
         path = out.stdout.strip()
         if path and Path(path).exists():
             return path
     except Exception:  # noqa: BLE001 - fontconfig may be missing
         pass
     raise SystemExit("No Cyrillic font found (install fonts-dejavu-core)")
-
-
-def make_overlay(path: Path) -> None:
-    """Neon bracket over the forehead: blurred glow under a crisp core."""
-    color = (238, 255, 58, 255)
-    soft = (238, 255, 58, 170)
-    left, top, right, bottom = 84, 170, 636, 492
-
-    crisp = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    dc, dg = ImageDraw.Draw(crisp), ImageDraw.Draw(glow)
-
-    def line(points, width):
-        dc.line(points, fill=color, width=width, joint="curve")
-        dg.line(points, fill=soft, width=width * 3, joint="curve")
-
-    # camera-style corner brackets around the forehead
-    arm = 78
-    for x, y, dx, dy in ((left, top, 1, 1), (right, top, -1, 1),
-                         (left, bottom, 1, -1), (right, bottom, -1, -1)):
-        line([(x, y), (x + dx * arm, y)], 4)
-        line([(x, y), (x, y + dy * arm)], 4)
-
-    # dotted line along the top edge of the zone
-    x = left + 30
-    while x < right - 30:
-        for draw, radius in ((dc, 3), (dg, 7)):
-            draw.ellipse([x - radius, top + 20 - radius,
-                          x + radius, top + 20 + radius],
-                         fill=color if draw is dc else soft)
-        x += 28
-
-    # crosshair over the middle of the forehead
-    cx = (left + right) // 2
-    cy = top + 62
-    line([(cx - 30, cy), (cx + 30, cy)], 4)
-    line([(cx, cy - 30), (cx, cy + 30)], 4)
-
-    # stem from the brows up to the crosshair
-    line([(cx, bottom - 14), (cx, cy + 28)], 4)
-
-    # inward arrow ticks at the wrinkle line
-    for sign in (-1, 1):
-        x0 = cx + sign * 168
-        line([(x0, 312), (x0 + sign * 30, 312)], 4)
-        line([(x0 + sign * 30, 312), (x0 + sign * 18, 301)], 4)
-        line([(x0 + sign * 30, 312), (x0 + sign * 18, 323)], 4)
-
-    blurred = glow.filter(ImageFilter.GaussianBlur(10))
-    base = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    base.alpha_composite(blurred)
-    base.alpha_composite(blurred)
-    base.alpha_composite(crisp)
-    base.save(path)
 
 
 def zoom_expr(z0: float, z1: float, frames: int) -> str:
@@ -165,122 +103,124 @@ def zoom_expr(z0: float, z1: float, frames: int) -> str:
 
 def grade(tag: str) -> str:
     if tag == "B":
-        return ("eq=saturation=0.90:contrast=1.04,"
-                "colorbalance=bs=0.05:bm=0.02,")
-    return ("eq=saturation=1.12:contrast=1.06:brightness=0.02,"
-            "colorbalance=rh=0.03,")
+        return "eq=saturation=0.90:contrast=1.04,colorbalance=bs=0.05:bm=0.02,"
+    return "eq=saturation=1.12:contrast=1.06:brightness=0.02,colorbalance=rh=0.03,"
 
 
-def text_filters(text: str, label: str | None, font: str) -> str:
+def caption(text: str, label: str, font: str) -> str:
     out = ""
     if text:
-        size = max(40, min(64, int(760 / max(len(text), 1))))
+        size = max(40, min(62, int(720 / max(len(text), 1))))
         out += (
-            f"drawtext=fontfile={font}:text='{text}':fontcolor=white:fontsize={size}"
-            f":borderw=4:bordercolor=black@0.55:x=(w-text_w)/2:y=h*0.865"
-            f":alpha='min(1,t/0.5)',"
+            f"drawtext=fontfile={font}:text='{text}':fontcolor=white"
+            f":fontsize={size}:borderw=4:bordercolor=black@0.55"
+            f":x=(w-text_w)/2:y=h*0.868:alpha='min(1,t/0.5)',"
         )
     if label:
         out += (
             f"drawtext=fontfile={font}:text='{label}':fontcolor=0xEFFF3C"
-            f":fontsize=34:bordercolor=black@0.5:borderw=4"
-            f":x=(w-text_w)/2:y=h*0.415:alpha='min(1,t/0.5)',"
+            f":fontsize=32:borderw=4:bordercolor=black@0.5"
+            f":x=(w-text_w)/2:y=h*0.902:alpha='min(1,t/0.6)',"
         )
     return out
 
 
-def render_shot(src: Path, start: float, spec: dict, font: str,
-                out_path: Path, tmp: Path) -> None:
-    frames = spec["frames"]
-    length = frames / FPS
-    chain = (
-        f"trim=start={start:.3f}:duration={length + 0.2:.3f},"
-        f"setpts=PTS-STARTPTS,"
-        f"zoompan=z='{zoom_expr(spec['z0'], spec['z1'], frames)}'"
+def bracket() -> str:
+    """Neon bracket over the forehead: soft wide pass, then crisp core."""
+    lines = []
+    left, top, right, bottom, arm = 84, 170, 636, 492, 78
+    # four corner arms
+    for x, y, w, h in ((left, top, arm, 0), (left, top, 0, arm),
+                       (right - arm, top, arm, 0), (right, top, 0, arm),
+                       (left, bottom, arm, 0), (left, bottom - arm, 0, arm),
+                       (right - arm, bottom, arm, 0), (right, bottom - arm, 0, arm)):
+        lines.append((x, y, w, h))
+    # crosshair over the middle of the forehead
+    cx, cy = (left + right) // 2, top + 62
+    lines.append((cx - 30, cy, 60, 0))
+    lines.append((cx, cy - 30, 0, 60))
+    # inward ticks at the wrinkle line
+    lines.append((cx - 168, 312, 30, 0))
+    lines.append((cx + 138, 312, 30, 0))
+
+    out = ""
+    for x, y, w, h in lines:
+        out += (f"drawbox=x={x - 3}:y={y - 3}:w={w + 6}:h={h + 6}"
+                f":color=0xEFFF3C@0.30:t=fill,")
+        out += (f"drawbox=x={x}:y={y}:w={w + 4}:h={h + 4}"
+                f":color=0xEFFF3C:t=fill,")
+    return out
+
+
+def segment(tag: str, start: float, seconds: float, text: str,
+             label: str, font: str, index: int) -> str:
+    length = seconds + 0.25
+    return (
+        f"trim=start={start:.3f}:duration={length:.3f},setpts=PTS-STARTPTS,"
+        f"settb=AVTB,"
+        f"{caption(text, label, font)}"
+        f"{bracket()}"
+        f"format=yuv420p[s{index}];"
+    )
+
+
+def timeline(font: str, dissolves: bool) -> str:
+    graph = (
+        f"[0:v]fps={FPS},zoompan="
+        f"z='{zoom_expr(1.00, 1.06, int(7.7 * FPS))}'"
         f":x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
         f":d=1:s={W}x{H}:fps={FPS},"
-        f"{grade(spec['tag'])}"
-        f"{text_filters(spec['caption'], spec.get('label'), font)}"
-        f"format=yuv420p"
-    ).rstrip(",")
-    graph_file = tmp / f"{out_path.stem}.filter"
-    graph_file.write_text(f"[0:v]{chain}", encoding="utf-8")
-    run(["ffmpeg", "-y", "-v", "error",
-         "-ss", f"{start:.3f}", "-t", f"{length + 0.3:.3f}", "-i", src,
-         "-filter_complex_script", graph_file, "-an",
-         "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
-         "-pix_fmt", "yuv420p", "-r", FPS,
-         "-frames:v", frames, out_path])
-
-
-def render_split(b_start: float, a_start: float, frames: int, font: str,
-                 out_path: Path, tmp: Path) -> None:
-    half = H // 2
-    length = frames / FPS + 0.3
-    def label(text: str, y: str) -> str:
-        return (
-            f"drawtext=fontfile={font}:text='{text}':fontcolor=white:fontsize=44"
-            f":borderw=4:bordercolor=black@0.55:x=34:y='{y}'"
-            f":alpha='min(1,t/0.5)'"
-        )
-    graph = (
-        f"[0:v]trim=start={b_start:.3f}:duration={length:.3f},"
-        f"setpts=PTS-STARTPTS,scale={W}:{half}"
-        f":force_original_aspect_ratio=increase,crop={W}:{half},setsar=1,"
-        f"{grade('B')}{label('ДО', 'h*0.04')}[top];"
-        f"[1:v]trim=start={a_start:.3f}:duration={length:.3f},"
-        f"setpts=PTS-STARTPTS,scale={W}:{half}"
-        f":force_original_aspect_ratio=increase,crop={W}:{half},setsar=1,"
-        f"{grade('A')}{label('ПОСЛЕ', 'h*0.04')}[bot];"
-        f"[top][bot]vstack=inputs=2,format=yuv420p,fps={FPS}"
+        f"{grade('B')}split=4[b0][b1][b2][b3];"
+        f"[1:v]fps={FPS},zoompan="
+        f"z='{zoom_expr(1.06, 1.00, int(6.4 * FPS))}'"
+        f":x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)'"
+        f":d=1:s={W}x{H}:fps={FPS},"
+        f"{grade('A')}split=4[a0][a1][a2][a3];"
     )
-    graph_file = tmp / f"{out_path.stem}.filter"
-    graph_file.write_text(graph, encoding="utf-8")
-    run(["ffmpeg", "-y", "-v", "error", "-i", BEFORE, "-i", AFTER,
-         "-filter_complex_script", graph_file, "-an",
-         "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
-         "-pix_fmt", "yuv420p", "-r", FPS, "-frames:v", frames, out_path])
 
-
-def render_timeline(shot_files: list[Path], overlay: Path | None, total: float,
-                    tmp: Path, out_path: Path) -> None:
-    lengths = [s["frames"] / FPS for s in SHOTS] + [SPLIT["frames"] / FPS]
-    offsets, elapsed = [], 0.0
-    for length in lengths[:-1]:
-        elapsed += length - DISSOLVE
-        offsets.append(elapsed)
-
-    graph = [f"[{i}:v]fps={FPS},settb=AVTB,setsar=1,format=yuv420p[v{i}];"
-             for i in range(len(shot_files))]
-    previous = "v0"
-    for index, offset in enumerate(offsets, 1):
-        graph.append(f"[{previous}][v{index}]xfade=transition=fade:"
-                     f"duration={DISSOLVE}:offset={offset:.3f}[x{index}];")
-        previous = f"x{index}"
-
-    cmd = ["ffmpeg", "-y", "-v", "error"]
-    for shot in shot_files:
-        cmd += ["-i", shot]
-
-    if overlay is not None:
-        limit = max(total - 2.7, 0.0)
-        graph.append(
-            f"[{len(shot_files)}:v]loop=loop=-1:size=1:start=0,format=rgba,"
-            f"fade=t=in:st=0:d=0.8:alpha=1[ov];"
-            f"[{previous}][ov]overlay=0:0:enable='lt(t,{limit:.3f})'"
-            f":format=auto,format=yuv420p[v]"
+    before = iter(["b0", "b1", "b2", "b3"])
+    after = iter(["a0", "a1", "a2", "a3"])
+    for index, (tag, start, seconds, text, label) in enumerate(SEGMENTS, 1):
+        graph += (
+            f"[{next(before) if tag == 'B' else next(after)}]"
+            + segment(tag, start, seconds, text, label, font, index)
         )
-        cmd += ["-f", "lavfi", "-i", f"movie={overlay}"]
-    else:
-        graph.append(f"[{previous}]format=yuv420p[v]")
 
-    graph_file = tmp / "timeline.filter"
-    graph_file.write_text("".join(graph), encoding="utf-8")
-    cmd += ["-filter_complex_script", graph_file, "-map", "[v]", "-an",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
-            "-pix_fmt", "yuv420p", "-r", FPS,
-            "-t", f"{total:.3f}", "-movflags", "+faststart", out_path]
-    run(cmd)
+    b_start, a_start, split_seconds = SPLIT
+    half = H // 2
+    graph += (
+        f"[{next(before)}]trim=start={b_start:.3f}:duration="
+        f"{split_seconds + 0.3:.3f},setpts=PTS-STARTPTS,settb=AVTB,"
+        f"scale={W}:{half}:force_original_aspect_ratio=increase,"
+        f"crop={W}:{half},setsar=1,format=yuv420p[top];"
+        f"[{next(after)}]trim=start={a_start:.3f}:duration="
+        f"{split_seconds + 0.3:.3f},setpts=PTS-STARTPTS,settb=AVTB,"
+        f"scale={W}:{half}:force_original_aspect_ratio=increase,"
+        f"crop={W}:{half},setsar=1,format=yuv420p[bot];"
+        f"[top][bot]vstack=inputs=2,"
+        f"drawtext=fontfile={font}:text='ДО':fontcolor=white:fontsize=42"
+        f":borderw=4:bordercolor=black@0.55:x=30:y=h*0.02,"
+        f"drawtext=fontfile={font}:text='ПОСЛЕ':fontcolor=white:fontsize=42"
+        f":borderw=4:bordercolor=black@0.55:x=30:y=h*0.52,"
+        f"format=yuv420p,settb=AVTB[s7];"
+    )
+
+    if dissolves:
+        previous = "s1"
+        elapsed = 0.0
+        for index in range(2, 8):
+            elapsed += SEGMENTS[index - 2][2] if index <= 7 else 0
+            offset = elapsed - DISSOLVE * (index - 2) - DISSOLVE
+            graph += (f"[{previous}][s{index}]xfade=transition=fade:"
+                      f"duration={DISSOLVE}:offset={offset:.3f}[f{index}];")
+            previous = f"f{index}"
+        graph += f"[{previous}]format=yuv420p[v]"
+    else:
+        graph += (
+            "[s1][s2][s3][s4][s5][s6][s7]concat=n=7:v=1:a=0,"
+            "format=yuv420p[v]"
+        )
+    return graph
 
 
 def build_music(total: float, tmp: Path) -> tuple[Path, str]:
@@ -298,9 +238,9 @@ def build_music(total: float, tmp: Path) -> tuple[Path, str]:
              "-ac", "2", "-ar", "44100", "-c:a", "aac", "-b:a", "192k", music])
         return music, "music: audio track of Eeee.MP4, trimmed, normalised, faded"
     run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i",
-         f"anullsrc=channel_layout=stereo:sample_rate=44100",
+         "anullsrc=channel_layout=stereo:sample_rate=44100",
          "-t", f"{total:.3f}", "-c:a", "aac", "-b:a", "192k", music])
-    return music, "music: silent (sample clip has no audio track)"
+    return music, "music: silent (the sample clip has no audio track)"
 
 
 def main() -> int:
@@ -316,45 +256,36 @@ def main() -> int:
     OUT_DIR.mkdir(exist_ok=True)
     FRAMES_DIR.mkdir(exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix="slow-"))
-    overlay = tmp / "botox-zone.png"
-    make_overlay(overlay)
 
-    shot_files: list[Path] = []
-    lines: list[str] = []
-    for index, spec in enumerate(SHOTS, 1):
-        src = BEFORE if spec["tag"] == "B" else AFTER
-        length = spec["frames"] / FPS
-        src_dur = b_dur if spec["tag"] == "B" else a_dur
-        start = min(spec["start"], max(src_dur - length - 0.15, 0.0))
-        out = tmp / f"shot_{index:02d}.mp4"
-        render_shot(src, start, spec, font, out, tmp)
-        shot_files.append(out)
-        lines.append(
-            f"shot {index:02d} {spec['tag']} start={start:.2f}s "
-            f"frames={spec['frames']} zoom={spec['z0']:.2f}->{spec['z1']:.2f} "
-            f"caption={spec['caption']}"
-        )
-
-    split = tmp / f"shot_{len(SHOTS) + 1:02d}.mp4"
-    render_split(SPLIT["b_start"], SPLIT["a_start"], SPLIT["frames"], font,
-                 split, tmp)
-    shot_files.append(split)
-    lines.append(
-        f"shot {len(SHOTS) + 1:02d} split start=B {SPLIT['b_start']:.2f}s "
-        f"A {SPLIT['a_start']:.2f}s frames={SPLIT['frames']} caption=ДО/ПОСЛЕ"
-    )
-
-    total = sum(s["frames"] / FPS for s in SHOTS) + SPLIT["frames"] / FPS
-    total -= DISSOLVE * len(SHOTS)
+    lengths = [s[2] for s in SEGMENTS] + [SPLIT[4]]
+    total = sum(lengths) - DISSOLVE * (len(lengths) - 1)
 
     silent = tmp / "silent.mp4"
-    overlay_note = "overlay: neon botox-zone bracket over the forehead"
+    note = "cuts: 7 segments with 0.7 s dissolves, no flashes"
     try:
-        render_timeline(shot_files, overlay, total, tmp, silent)
+        graph = timeline(font, dissolves=True)
+    except Exception:  # noqa: BLE001 - never leave without a video
+        graph = timeline(font, dissolves=False)
+        note = "cuts: 7 segments, hard cuts (dissolve step failed)"
+
+    graph_file = tmp / "timeline.filter"
+    graph_file.write_text(graph, encoding="utf-8")
+    try:
+        run(["ffmpeg", "-y", "-v", "error", "-i", BEFORE, "-i", AFTER,
+             "-filter_complex_script", graph_file, "-map", "[v]", "-an",
+             "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+             "-pix_fmt", "yuv420p", "-r", FPS,
+             "-t", f"{total:.3f}", "-movflags", "+faststart", silent])
     except subprocess.CalledProcessError:
-        print("Overlay input failed, rendering without it", flush=True)
-        render_timeline(shot_files, None, total, tmp, silent)
-        overlay_note = "overlay: skipped, the PNG could not be read as video"
+        print("Dissolves failed, retrying with hard cuts", flush=True)
+        graph = timeline(font, dissolves=False)
+        graph_file.write_text(graph, encoding="utf-8")
+        run(["ffmpeg", "-y", "-v", "error", "-i", BEFORE, "-i", AFTER,
+             "-filter_complex_script", graph_file, "-map", "[v]", "-an",
+             "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
+             "-pix_fmt", "yuv420p", "-r", FPS,
+             "-t", f"{total:.3f}", "-movflags", "+faststart", silent])
+        note = "cuts: 7 segments, hard cuts (dissolve step failed)"
 
     music, music_note = build_music(total, tmp)
     run(["ffmpeg", "-y", "-v", "error", "-i", silent, "-i", music,
@@ -366,14 +297,19 @@ def main() -> int:
         f"output={OUTPUT.name}",
         f"before={BEFORE.name} {b_dur:.2f}s",
         f"after={AFTER.name} {a_dur:.2f}s",
-        f"shots={len(shot_files)} dissolve={DISSOLVE}s total={total:.2f}s "
-        f"format=slow",
+        f"total={total:.2f}s format=slow",
+        note,
         music_note,
-        overlay_note,
-        "",
-        *lines,
+        "overlay: neon botox-zone bracket over the forehead (drawbox)",
         "",
     ]
+    for index, (tag, start, seconds, text, label) in enumerate(SEGMENTS, 1):
+        info_lines.append(f"segment {index} {tag} start={start:.2f}s "
+                          f"{seconds:.1f}s caption={text or '-'} "
+                          f"label={label or '-'}")
+    info_lines.append(f"segment 7 split B {SPLIT[1]:.2f}s A {SPLIT[3]:.2f}s "
+                      f"{SPLIT[4]:.1f}s caption=ДО/ПОСЛЕ")
+    info_lines.append("")
     (OUT_DIR / "render-info.txt").write_text("\n".join(info_lines),
                                             encoding="utf-8")
 
@@ -383,7 +319,7 @@ def main() -> int:
         "03_wrinkles": 5.60,
         "04_smooth": 8.20,
         "05_before": 10.40,
-        "06_after": 12.60,
+        "06_after": 12.20,
         "07_split": max(total - 0.6, 0.0),
     }
     for name, moment in check_times.items():
@@ -393,7 +329,7 @@ def main() -> int:
              str(FRAMES_DIR / f"{name}.jpg")],
             check=False,
         )
-    print(f"Rendered {OUTPUT} ({total:.2f}s, {len(shot_files)} shots)")
+    print(f"Rendered {OUTPUT} ({total:.2f}s, {len(lengths)} segments)")
     return 0
 
 
