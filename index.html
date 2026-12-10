@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b0b0f">
+  <title>قبل / بعد — تدوین تند</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+      padding: 28px 20px 40px;
+      background: radial-gradient(120% 90% at 50% 0%, #1d1b2b 0%, #0b0b0f 62%);
+      color: #f5f3ff;
+      font: 16px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", sans-serif;
+      text-align: center;
+    }
+    h1 { font-size: 21px; font-weight: 700; margin: 0; letter-spacing: .2px; }
+    p.sub { margin: -8px 0 0; color: #a9a4c2; font-size: 14px; }
+    .phone {
+      width: min(340px, 86vw);
+      border-radius: 26px;
+      overflow: hidden;
+      border: 1px solid #2a2740;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, .55);
+      background: #000;
+    }
+    video { display: block; width: 100%; height: auto; }
+    .actions { display: flex; flex-direction: column; gap: 12px; width: min(340px, 86vw); }
+    a.button {
+      display: block;
+      padding: 16px 18px;
+      border-radius: 16px;
+      font-size: 17px;
+      font-weight: 700;
+      text-decoration: none;
+      color: #0b0b0f;
+      background: linear-gradient(180deg, #ffffff, #ddd8f5);
+      box-shadow: 0 10px 26px rgba(124, 92, 255, .35);
+    }
+    a.button:active { transform: scale(.985); }
+    a.ghost {
+      color: #d9d4f2;
+      background: transparent;
+      border: 1px solid #3a3557;
+      box-shadow: none;
+      font-weight: 600;
+      font-size: 15px;
+      padding: 13px 18px;
+    }
+    .hint {
+      margin: 0;
+      max-width: 340px;
+      color: #8f89ad;
+      font-size: 13px;
+      line-height: 1.75;
+    }
+    .hint b { color: #cfc9ea; font-weight: 600; }
+    .meta { color: #6f6990; font-size: 12px; letter-spacing: .3px; }
+  </style>
+</head>
+<body>
+  <h1>قبل / بعد — تدوین تند</h1>
+  <p class="sub">۱۳ ثانیه · ۲۵ کات · متن روسی</p>
+
+  <div class="phone">
+    <video src="edit-output/before-after-rhythm.mp4"
+           poster="edit-output/frames/06_result.jpg"
+           controls playsinline muted loop preload="metadata"></video>
+  </div>
+
+  <div class="actions">
+    <a class="button" href="edit-output/before-after-rhythm.mp4" download="before-after.mp4">
+      دانلود ویدیو (۵.۳ مگابایت)
+    </a>
+    <a class="ghost" href="edit-output/before-after-rhythm.mp4" target="_blank" rel="noopener">
+      باز کردن ویدیو در پنجرهٔ جدید
+    </a>
+  </div>
+
+  <p class="hint">
+    اگر دکمهٔ دانلود فایل را ذخیره نکرد، ویدیو را باز کن و از منوی
+    <b>Share</b> گزینهٔ <b>Save Video</b> را بزن تا در Photos ذخیره شود.
+    اگر روی دکمهٔ دانلود نگه‌داری، می‌توانی «Download Linked File» را هم انتخاب کنی.
+  </p>
+  <p class="meta">30 fps · 720×1280 · H.264 + AAC</p>
+</body>
+</html>
