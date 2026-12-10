@@ -42,17 +42,17 @@ DISSOLVE = 0.7
 # tag, start s, frames, move, zoom (pan) or z0/z1 (zoom), overlay, caption
 SHOTS = [
     dict(tag="B", start=0.60, frames=78, move="zoom", z0=1.00, z1=1.06,
-         overlay=True, caption="ДО", label="ЗОНА БОТОКСА"),
+         overlay=False, caption="ДО", label="ЗОНА БОТОКСА"),
     dict(tag="A", start=0.40, frames=78, move="zoom", z0=1.06, z1=1.00,
-         overlay=True, caption="ПОСЛЕ"),
-    dict(tag="B", start=2.00, frames=102, move="pan", zoom=1.16,
+         overlay=False, caption="ПОСЛЕ"),
+    dict(tag="B", start=2.00, frames=102, move="zoom", z0=1.12, z1=1.00,
          overlay=False, caption="МОРЩИНЫ"),
-    dict(tag="A", start=1.60, frames=84, move="pan", zoom=1.16,
+    dict(tag="A", start=1.60, frames=84, move="zoom", z0=1.00, z1=1.12,
          overlay=False, caption="ГЛАДКО"),
     dict(tag="B", start=4.40, frames=90, move="zoom", z0=1.06, z1=1.00,
-         overlay=True, caption="ДО"),
+         overlay=False, caption="ДО"),
     dict(tag="A", start=3.40, frames=84, move="zoom", z0=1.00, z1=1.06,
-         overlay=True, caption="ПОСЛЕ"),
+         overlay=False, caption="ПОСЛЕ"),
 ]
 
 SPLIT = dict(b_start=2.40, a_start=2.00, frames=72)
@@ -166,9 +166,9 @@ def zoom_expr(z0: float, z1: float, frames: int) -> str:
 def grade(tag: str) -> str:
     if tag == "B":
         return ("eq=saturation=0.90:contrast=1.04,"
-                "colorbalance=bs=0.05:bm=0.02,vignette=angle=PI/7,")
+                "colorbalance=bs=0.05:bm=0.02,")
     return ("eq=saturation=1.12:contrast=1.06:brightness=0.02,"
-            "colorbalance=rh=0.03,vignette=angle=PI/7,")
+            "colorbalance=rh=0.03,")
 
 
 def text_filters(text: str, label: str | None, font: str) -> str:
@@ -345,9 +345,12 @@ def main() -> int:
             f"duration={DISSOLVE}:offset={offset:.3f}[{out}];"
         )
         previous = out
-    audio_index = len(shot_files)
+    overlay_index = len(shot_files)
+    overlay_limit = max(total - 2.7, 0.0)
     graph.append(
-        f"[{audio_index}:a]atrim=0:{total:.3f},asetpts=PTS-STARTPTS[audio]"
+        f"[{overlay_index}:v]format=rgba,fade=t=in:st=0:d=0.8:alpha=1[ov];"
+        f"[{previous}][ov]overlay=0:0:enable='lt(t,{overlay_limit:.3f})'"
+        f":format=auto,format=yuv420p[v]"
     )
     graph_file = tmp / "timeline.filter"
     graph_file.write_text("".join(graph), encoding="utf-8")
@@ -356,11 +359,11 @@ def main() -> int:
     cmd = ["ffmpeg", "-y", "-v", "error"]
     for shot in shot_files:
         cmd += ["-i", shot]
-    cmd += ["-i", MUSIC_SOURCE, "-filter_complex_script", graph_file,
-            "-map", f"[{previous}]", "-map", "[audio]",
-            "-c:v", "libx264", "-preset", "medium", "-crf", "18",
+    cmd += ["-loop", "1", "-framerate", FPS, "-i", overlay,
+            "-filter_complex_script", graph_file,
+            "-map", "[v]", "-an",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "18",
             "-pix_fmt", "yuv420p", "-r", FPS,
-            "-c:a", "aac", "-b:a", "192k", "-ar", "44100",
             "-t", f"{total:.3f}", "-movflags", "+faststart", silent]
     run(cmd)
 
