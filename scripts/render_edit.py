@@ -211,7 +211,7 @@ def render_shot(src: Path, start: float, spec: dict, font: str, overlay: Path,
             f":d=1:s={W}x{H}:fps={FPS},"
         )
 
-    graph = f"[0:v]{base}{grade(spec['tag'])}[base];"
+    graph = f"[0:v]{(base + grade(spec['tag'])).rstrip(',')}[base];"
     if spec["overlay"]:
         graph += ("[1:v]format=rgba,fade=t=in:st=0:d=0.6:alpha=1[ov];"
                   "[base][ov]overlay=0:0:format=auto[over];")
