@@ -1,18 +1,27 @@
-# Before/After edit brief
+# Before/After edit brief — v2 (fast rhythm, Russian captions)
 
-Source identification (given by user, to be confirmed against probed durations):
-- Style sample: 23 seconds, has music. Expected: Eeee.MP4 (10.6 MB)
-- Before: 8 seconds, subject frowns and forehead wrinkles.
-- After: 6 seconds, subject frowns and forehead does NOT wrinkle.
-- The two numeric files (-2366636756565663964.MP4 2.8 MB, 2681552035757013609.MP4 2.4 MB)
-  still need duration probing in the inspection workflow to map before/after definitively.
+Inputs
+- Before: `-2366636756565663964.MP4` — 7.7 s, 720x1280, 30 fps (frown, forehead wrinkles)
+- After: `2681552035757013609.MP4` — 6.4 s, 720x1280, 30 fps (frown, forehead smooth)
+- Music: audio track of `Eeee.MP4` when it has one, otherwise a synthesized
+  120 BPM beat bed. The sample clip's look/edit is NOT copied.
 
-Pipeline:
-1. GitHub Actions inspection (.github/workflows/inspect-videos.yml):
-   ffprobe metadata + sample frames + contact sheets for every MP4, uploaded as artifact.
-2. Review frames to learn the style sample's structure (intro/text, transitions, pacing, music, grade, aspect ratio).
-3. Render edit with ffmpeg on GitHub Actions, extract check frames, review, iterate.
-4. Deliver final MP4 as a GitHub Actions artifact for download.
+Style requested by the user (v2)
+- Forget the style sample's edit: no B&W opening, no long fades.
+- Fast, rhythmic cutting: cuts on a 120 BPM grid (15 frames per beat,
+  8-frame 1/8-note cuts, 8 to 40 frames per shot).
+- Zoom punches on every cut: fast zoom in and zoom out, up to ~1.3x.
+- Russian captions, short and uppercase: ДО / ПОСЛЕ / МОРЩИНЫ / ГЛАДКО /
+  ЛОБ / БЕЗ МОРЩИН / РЕЗУЛЬТАТ, plus a split-screen ДО/ПОСЛЕ closer.
+- Short flash from white on the "after" reveals.
+- Grade: "before" flatter, cooler and vignetted; "after" brighter, warmer,
+  more saturated, sharpened, so the reveal reads instantly.
+- Vertical 720x1280, 30 fps, single output `edit-output/before-after-rhythm.mp4`.
 
-Blocker: GitHub sign-in in the FreeMilk app (Integrations tab) is required before
-the repository can be created privately, pushed, and run on GitHub Actions.
+Pipeline
+1. `.github/workflows/edit-video.yml` installs ffmpeg + DejaVu fonts, runs
+   `scripts/render_edit.py`, commits `edit-output/` and uploads it as artifact.
+2. Each shot is rendered separately with an exact frame count (zoompan punch +
+   grade + caption + flash), then concatenated, then muxed with the music.
+3. Check frames land in `edit-output/frames/` and `render-info.txt` lists every
+   cut, so the timing and the Cyrillic captions can be verified.
