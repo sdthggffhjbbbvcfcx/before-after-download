@@ -6,8 +6,8 @@ Confirmed mapping (from ffprobe durations + visual frames + user description):
 - AFTER:  2681552035757013609.MP4  (6.4s, frowns, forehead stays smooth)
 - STYLE:  Eeee.MP4                 (23.1s, vertical montage, has music)
 
-Edit: full before clip -> 1s fade transition -> full after clip (opening
-1.2s of the after clip in black & white, like the sample's B&W shots),
+Edit: full before clip -> 0.5s fade transition -> full after clip (opening
+2s of the after clip in black & white, like the sample's B&W shots),
 mildly enhanced colour on the after clip, music taken from the style
 sample trimmed to the edit length with fade in/out.
 """
@@ -23,8 +23,8 @@ STYLE = ROOT / "Eeee.MP4"
 OUT_DIR = ROOT / "edit-output"
 FRAMES_DIR = OUT_DIR / "frames"
 OUTPUT = OUT_DIR / "before-after-edit.mp4"
-TRANSITION = 1.0
-GRAY_SECONDS = 1.2
+TRANSITION = 0.5
+GRAY_SECONDS = 2.0
 
 
 def probe(path: Path) -> dict:
