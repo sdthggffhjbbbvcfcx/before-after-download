@@ -63,14 +63,14 @@ def main() -> int:
     # first GRAY_SECONDS in black & white (mirrors the sample's B&W shots).
     fc = (
         "[0:v]fps=30,scale=720:1280:flags=lanczos,"
-        "eq=saturation=0.94:contrast=1.03,setpts=PTS-STARTPTS[b];"
+        "eq=saturation=0.94:contrast=1.03,setpts=PTS-STARTPTS,fps=30,settb=AVTB[b];"
         "[1:v]fps=30,scale=720:1280:flags=lanczos,"
         "eq=saturation=1.14:contrast=1.06:brightness=0.02,"
         "unsharp=5:5:0.7:5:5:0.0,setpts=PTS-STARTPTS[av];"
         "[av]split=2[ag][ac];"
         f"[ag]trim=end={GRAY_SECONDS},setpts=PTS-STARTPTS,hue=s=0,eq=contrast=1.06[agray];"
         f"[ac]trim=start={GRAY_SECONDS},setpts=PTS-STARTPTS[acolor];"
-        "[agray][acolor]concat=n=2:v=1:a=0[a];"
+        "[agray][acolor]concat=n=2:v=1:a=0,fps=30,settb=AVTB[a];"
         f"[b][a]xfade=transition=fade:duration={TRANSITION}:offset={offset},"
         f"fade=t=in:st=0:d=0.5,fade=t=out:st={fade_out_start}:d=0.8[v]"
     )
