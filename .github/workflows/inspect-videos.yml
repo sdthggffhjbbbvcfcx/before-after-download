@@ -1,0 +1,61 @@
+name: Inspect videos
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "*.MP4"
+      - "*.mp4"
+      - ".github/workflows/inspect-videos.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Probe videos and extract sample frames
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p inspect-output/frames
+          : > inspect-output/metadata.txt
+          shopt -s nullglob
+          files=(*.MP4 *.mp4)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No MP4 files found at repository root" | tee -a inspect-output/metadata.txt
+            exit 1
+          fi
+          for f in "${files[@]}"; do
+            base="$(basename "$f")"
+            stem="${base%.*}"
+            echo "===== $base =====" >> inspect-output/metadata.txt
+            ffprobe -v error -select_streams v:0 \
+              -show_entries stream=width,height,codec_name,r_frame_rate,avg_frame_rate,nb_frames,duration \
+              -show_entries format=duration,size,bit_rate \
+              -of default=noprint_wrappers=1 "$f" >> inspect-output/metadata.txt 2>&1 || true
+            dur="$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$f" || echo 0)"
+            echo "duration_seconds=$dur" >> inspect-output/metadata.txt
+            # Sample frames: start, quarter, middle, three-quarter, end
+            for frac in 0.05 0.25 0.5 0.75 0.95; do
+              t="$(awk -v d="$dur" -v fr="$frac" 'BEGIN { printf "%.2f", d*fr }')"
+              out="inspect-output/frames/${stem}_at_${frac}.jpg"
+              ffmpeg -y -v error -ss "$t" -i "$f" -frames:v 1 -vf "scale=720:-1" "$out" || true
+            done
+            # Contact sheet (up to 16 frames, 1 fps, 320px wide tiles)
+            ffmpeg -y -v error -i "$f" -vf "fps=1,scale=320:-1,tile=4x4:padding=4:margin=4" \
+              -frames:v 1 "inspect-output/frames/${stem}_sheet.jpg" || true
+            echo "" >> inspect-output/metadata.txt
+          done
+          cat inspect-output/metadata.txt
+          ls -lh inspect-output/frames || true
+
+      - name: Upload inspection output
+        uses: actions/upload-artifact@v4
+        with:
+          name: video-inspection
+          path: inspect-output/
+          if-no-files-found: error
