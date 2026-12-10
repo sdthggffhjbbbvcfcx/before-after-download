@@ -114,7 +114,9 @@ def find_font() -> str:
 
 
 def caption_size(text: str) -> int:
-    return max(64, min(112, int(0.86 * W / (0.60 * max(len(text), 1)))))
+    # DejaVu Bold uppercase Cyrillic is wide (~0.7 em per glyph), so the size is
+    # chosen to keep the longest caption inside the frame instead of guessing.
+    return max(66, min(108, int(880 / max(len(text), 1))))
 
 
 def caption_filter(text: str, place: str | None, font: str) -> str:
@@ -122,7 +124,7 @@ def caption_filter(text: str, place: str | None, font: str) -> str:
         return ""
     size = caption_size(text)
     if place == "top":
-        anchor, slide = "h*0.055", "28"
+        anchor, slide = "h*0.062", "28"
     else:
         anchor, slide = "h*0.795", "-28"
     return (
