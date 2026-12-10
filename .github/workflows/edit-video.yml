@@ -28,6 +28,13 @@ jobs:
         shell: bash
         run: python3 scripts/render_edit.py
 
+      - name: Upload rendered video
+        uses: actions/upload-artifact@v4
+        with:
+          name: before-after-edit
+          path: edit-output/
+          if-no-files-found: error
+
       - name: Commit rendered video back to main
         shell: bash
         run: |
@@ -38,12 +45,12 @@ jobs:
             echo "Nothing to commit"
           else
             git commit -m "Rendered before/after edit"
-            git push origin HEAD:main
+            for attempt in 1 2 3; do
+              git pull --rebase --autostash origin main
+              if git push origin HEAD:main; then
+                break
+              fi
+              echo "Push rejected, retrying in 5s"
+              sleep 5
+            done
           fi
-
-      - name: Upload rendered video
-        uses: actions/upload-artifact@v4
-        with:
-          name: before-after-edit
-          path: edit-output/
-          if-no-files-found: error
